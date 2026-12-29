@@ -34,9 +34,7 @@ environment = Environment(
     autoescape=select_autoescape(["html", "xml"]),
 )
 
-
 def build_buttons(email: str) -> str:
-
     settings = get_settings()
 
     token = create_response_token(
@@ -46,29 +44,46 @@ def build_buttons(email: str) -> str:
 
     base_url = settings.public_base_url.rstrip("/")
 
-    response_url = (
-        f"{base_url}/respond"
-        f"?token={quote(token, safe='')}"
-    )
+    token_query = quote(token, safe="")
 
-    return f"""
-    <div style="margin:20px 0;">
+    buttons = [
+        (
+            "I Accept the Settlement",
+            f"{base_url}/respond?token={token_query}&intent=accept",
+        ),
+        (
+            "I Reject the Settlement",
+            f"{base_url}/respond?token={token_query}&intent=reject",
+        ),
+        (
+            "I would like to speak to an M&amp;R attorney before deciding.",
+            f"{base_url}/respond?token={token_query}&intent=callback",
+        ),
+    ]
 
-        <a href="{escape(response_url, quote=True)}"
+    html = '<div style="margin:20px 0;">'
+
+    for label, url in buttons:
+        html += f"""
+        <a href="{escape(url, quote=True)}"
            style="
-               display:inline-block;
-               padding:14px 24px;
+               display:block;
                background-color:#174a7e;
                color:#ffffff;
+               padding:16px 20px;
+               margin-bottom:12px;
+               text-align:center;
                text-decoration:none;
-               border-radius:5px;
                font-weight:bold;
+               border-radius:5px;
            ">
-            Respond to Settlement
+            {label}
         </a>
+        """
 
-    </div>
-    """
+    html += "</div>"
+
+    return html
 def render_settlement_email(
     name: str,
     email: str,

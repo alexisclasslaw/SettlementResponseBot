@@ -279,7 +279,38 @@
             scheduleButton.disabled = false;
         }
     });
-})();
+    const requestedIntent = {{ intent | tojson }};
+
+    if (requestedIntent === "callback") {
+        callbackButton.click();
+    }
+
+    if (requestedIntent === "accept") {
+        const acceptButton = document.querySelector(
+            '[data-settlement-decision="accepted"]'
+        );
+
+        if (acceptButton) {
+            acceptButton.scrollIntoView({
+                behavior: "smooth",
+                block: "center"
+            });
+        }
+    }
+
+    if (requestedIntent === "reject") {
+        const rejectButton = document.querySelector(
+            '[data-settlement-decision="rejected"]'
+        );
+
+        if (rejectButton) {
+            rejectButton.scrollIntoView({
+                behavior: "smooth",
+                block: "center"
+            });
+        }
+    }
+    })();
 </script>
 
 </body>

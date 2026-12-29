@@ -62,11 +62,19 @@ def schedule_callback(request: CallbackRequest):
 def unified_response_page(
     request: Request,
     token: str,
+    intent: str = "",
 ):
+    if intent not in {"", "accept", "reject", "callback"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid response action.",
+        )
+
     return response_page(
         request=request,
         decision="accept",
         token=token,
+        intent=intent,
     )
 
 page_templates = Jinja2Templates(directory="templates")
@@ -148,6 +156,7 @@ def response_page(
     request: Request,
     decision: str,
     token: str,
+    intent: str = "",
 ):
     data, client = get_response_data(token, decision)
 
@@ -191,6 +200,7 @@ def response_page(
             "email_content": email_content,
             "token": token,
             "current_decision": current,
+            "intent": intent,
         },
     )
 @router.post("/{decision}")
