@@ -44,6 +44,15 @@ def connect():
         """
     )
 
+        # Initialize SharePoint synchronization tracking.
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS sharepoint_sync (
+            response_id TEXT PRIMARY KEY
+        )
+        """
+    )
+
     connection.commit()
 
     return connection
