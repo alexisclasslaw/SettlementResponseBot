@@ -1,0 +1,246 @@
+from html import escape
+from fastapi import Request
+from fastapi.responses import JSONResponse
+from app.scheduling.availability import get_available_slots
+from app.responses.database import connect
+from app.email.templates import render_settlement_email
+from fastapi import APIRouter, Form, HTTPException
+from fastapi.responses import HTMLResponse
+from fastapi.responses import RedirectResponse
+from app.responses.database import connect
+from app.config import get_settings
+from app.email.csv_loader import load_clients_csv
+from app.responses.tokens import verify_response_token
+from app.responses.database import record_response
+from app.responses.sharepoint_list import sync_decision_to_list
+
+from pydantic import BaseModel
+from fastapi import HTTPException
+
+from app.scheduling.calendar import book_callback
+from fastapi.templating import Jinja2Templates
+from app.email.templates import (
+    environment,
+    build_interactive_buttons,
+)
+router = APIRouter(prefix="/respond")
+class CallbackRequest(BaseModel):
+    token: str
+    start: str
+    phone: str
+
+
+@router.post("/callback/book")
+def schedule_callback(request: CallbackRequest):
+
+    data, client = get_response_data(
+        request.token,
+        "accept",
+    )
+
+    try:
+        booking = book_callback(
+            client_name=client.name,
+            client_email=str(client.email),
+            phone=request.phone,
+            start_iso=request.start,
+            campaign_id=data["campaign_id"],
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+        )
+
+    return JSONResponse({
+        "success": True,
+        "message": "Your telephone callback has been scheduled.",
+        "start": booking["start"],
+    })
+@router.get("", response_class=HTMLResponse)
+def unified_response_page(
+    request: Request,
+    token: str,
+):
+    return response_page(
+        request=request,
+        decision="accept",
+        token=token,
+    )
+
+page_templates = Jinja2Templates(directory="templates")
+
+def find_client(email: str):
+
+    result = load_clients_csv("data/clients.csv")
+
+    if result.errors:
+        raise RuntimeError(
+            "Client CSV contains validation errors."
+        )
+
+    matches = [
+        client
+        for client in result.clients
+        if str(client.email).lower() == email.lower()
+    ]
+
+    if len(matches) != 1:
+        raise HTTPException(
+            status_code=404,
+            detail="Client record not found.",
+        )
+
+    return matches[0]
+
+
+def get_response_data(token: str, decision: str):
+
+    if decision not in {"accept", "reject"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid decision.",
+        )
+
+    try:
+        data = verify_response_token(token)
+
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid or expired response link.",
+        )
+
+    settings = get_settings()
+
+    if data["campaign_id"] != settings.campaign_id:
+        raise HTTPException(
+            status_code=400,
+            detail="This link belongs to another campaign.",
+        )
+
+    client = find_client(data["email"])
+
+    return data, client
+@router.get("/{decision}", response_class=HTMLResponse)
+def response_page(
+    request: Request,
+    decision: str,
+    token: str,
+):
+    data, client = get_response_data(token, decision)
+
+    with connect() as db:
+        existing = db.execute(
+            """
+            SELECT decision
+            FROM settlement_responses
+            WHERE campaign_id = ?
+              AND email = ?
+            """,
+            (
+                data["campaign_id"],
+                data["email"],
+            ),
+        ).fetchone()
+
+        # Always display both buttons as unselected
+    # when the response page first opens.
+    current = ""
+
+    template = environment.get_template(
+        "settlement_email.html"
+    )
+
+    first_name = (
+        client.name.strip().split()[0]
+        if client.name.strip()
+        else "Client"
+    )
+
+    email_content = template.render(
+        name=first_name,
+        buttons=build_interactive_buttons(),
+    )
+
+    return page_templates.TemplateResponse(
+        request=request,
+        name="response_page.html",
+        context={
+            "email_content": email_content,
+            "token": token,
+            "current_decision": current,
+        },
+    )
+@router.post("/{decision}")
+def submit_response(
+    decision: str,
+    token: str = Form(...),
+):
+    data, client = get_response_data(token, decision)
+
+    normalized_decision = (
+        "accepted"
+        if decision == "accept"
+        else "rejected"
+    )
+
+    result = record_response(
+        campaign_id=data["campaign_id"],
+        email=str(client.email),
+        name=client.name,
+        decision=normalized_decision,
+    )
+        # Retrieve the current saved response.
+    with connect() as db:
+        saved = db.execute(
+            """
+            SELECT *
+            FROM settlement_responses
+            WHERE campaign_id = ?
+              AND email = ?
+            """,
+            (
+                data["campaign_id"],
+                data["email"],
+            ),
+        ).fetchone()
+
+    if saved is None:
+        raise RuntimeError(
+            "Settlement response was not saved."
+        )
+
+    # Synchronize the current decision to SharePoint.
+    sync_decision_to_list(
+        response_id=saved["response_id"],
+        campaign_id=saved["campaign_id"],
+        email=saved["email"],
+        name=saved["name"],
+        decision=saved["decision"],
+        submitted_at=saved["submitted_at"],
+    )
+
+    return JSONResponse({
+        "success": True,
+        "decision": normalized_decision,
+        "result": result,
+    })
+@router.get("/callback/availability")
+def callback_availability(token: str):
+
+    # Verify the client's signed link.
+    data, client = get_response_data(
+        token,
+        "accept",
+    )
+
+    slots = get_available_slots()
+
+    return JSONResponse({
+        "success": True,
+        "duration_minutes": 30,
+        "timezone": "America/New_York",
+        "slots": slots,
+    })

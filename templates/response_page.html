@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>Settlement Communication</title>
+
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        font-size: 14px;
+        line-height: 1.6;
+        color: #222;
+        max-width: 760px;
+        margin: 30px auto;
+        padding: 20px;
+    }
+
+    .settlement-button {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 14px 20px;
+        margin: 12px 0;
+        background: #174a7e;
+        color: white;
+        border: 1px solid #174a7e;
+        border-radius: 5px;
+        font-size: 14px;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    .settlement-button.selected {
+        background: #74818c;
+        border-color: #74818c;
+    }
+
+    .settlement-button:disabled {
+        opacity: 0.7;
+        cursor: wait;
+    }
+
+    .settlement-button:focus-visible {
+        outline: 3px solid #8bb8ef;
+        outline-offset: 2px;
+    }
+
+    #response-status {
+        margin-top: 12px;
+        font-size: 13px;
+    }
+</style>
+</head>
+
+<body>
+
+{{ email_content | safe }}
+
+<script>
+(() => {
+    const buttons = document.querySelectorAll(
+        "[data-settlement-decision]"
+    );
+
+    const status = document.getElementById(
+        "response-status"
+    );
+
+    const token = {{ token | tojson }};
+    let currentDecision = {{ current_decision | tojson }};
+    let busy = false;
+
+    function updateButtons() {
+        buttons.forEach(button => {
+            const selected =
+                button.dataset.settlementDecision === currentDecision;
+
+            button.classList.toggle("selected", selected);
+            button.setAttribute("aria-pressed", String(selected));
+        });
+    }
+
+    async function saveDecision(decision) {
+        if (busy || decision === currentDecision) return;
+
+        busy = true;
+        buttons.forEach(button => button.disabled = true);
+        status.textContent = "Saving your selection...";
+
+        try {
+            const form = new URLSearchParams();
+            form.set("token", token);
+
+            const endpoint =
+                decision === "accepted"
+                ? "/respond/accept"
+                : "/respond/reject";
+
+            const response = await fetch(endpoint, {
+                method: "POST",
+                headers: {
+                    "Content-Type":
+                        "application/x-www-form-urlencoded"
+                },
+                body: form.toString()
+            });
+
+            if (!response.ok) {
+                throw new Error("Save failed");
+            }
+
+            const result = await response.json();
+
+            currentDecision = result.decision;
+            updateButtons();
+
+            status.textContent =
+                "Your selection has been recorded.";
+
+        } catch (error) {
+            status.textContent =
+                "Your selection could not be saved. Please try again.";
+        } finally {
+            busy = false;
+            buttons.forEach(button => button.disabled = false);
+        }
+    }
+
+    buttons.forEach(button => {
+        button.addEventListener("click", () => {
+            saveDecision(button.dataset.settlementDecision);
+        });
+    });
+
+    updateButtons();
+        const callbackButton =
+        document.getElementById("callback-button");
+
+    const callbackPanel =
+        document.getElementById("callback-panel");
+
+    const callbackSlot =
+        document.getElementById("callback-slot");
+
+    const callbackPhone =
+        document.getElementById("callback-phone");
+
+    const scheduleButton =
+        document.getElementById("schedule-callback");
+
+    const callbackStatus =
+        document.getElementById("callback-status");
+
+    function formatSlot(value) {
+        return new Date(value).toLocaleString("en-US", {
+            timeZone: "America/New_York",
+            weekday: "short",
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit"
+        }) + " ET";
+    }
+
+    async function loadCallbackSlots() {
+
+        callbackSlot.replaceChildren();
+
+        const loading = new Option(
+            "Loading available appointments...",
+            ""
+        );
+
+        callbackSlot.add(loading);
+
+        try {
+            const response = await fetch(
+                "/respond/callback/availability?token=" +
+                encodeURIComponent(token)
+            );
+
+            if (!response.ok) {
+                throw new Error("Availability request failed");
+            }
+
+            const data = await response.json();
+
+            callbackSlot.replaceChildren();
+
+            callbackSlot.add(
+                new Option("Select a date and time", "")
+            );
+
+            for (const slot of data.slots) {
+                callbackSlot.add(
+                    new Option(
+                        formatSlot(slot.start),
+                        slot.start
+                    )
+                );
+            }
+
+            if (!data.slots.length) {
+                callbackStatus.textContent =
+                    "No appointments are currently available.";
+            }
+
+        } catch (error) {
+            callbackStatus.textContent =
+                "Unable to load appointments. Please try again.";
+        }
+    }
+
+    callbackButton.addEventListener("click", async () => {
+
+        const opening = callbackPanel.hidden;
+
+        callbackPanel.hidden = !opening;
+
+        callbackButton.setAttribute(
+            "aria-expanded",
+            String(opening)
+        );
+
+        if (opening) {
+            await loadCallbackSlots();
+        }
+    });
+
+    scheduleButton.addEventListener("click", async () => {
+
+        const start = callbackSlot.value;
+        const phone = callbackPhone.value.trim();
+
+        if (!start || !phone) {
+            callbackStatus.textContent =
+                "Please select a time and enter your phone number.";
+            return;
+        }
+
+        scheduleButton.disabled = true;
+
+        callbackStatus.textContent =
+            "Checking availability...";
+
+        try {
+            const response = await fetch(
+                "/respond/callback/book",
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        token,
+                        start,
+                        phone
+                    })
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error("Booking failed");
+            }
+
+            const result = await response.json();
+
+            callbackStatus.textContent = result.message;
+
+            callbackButton.classList.add("selected");
+
+        } catch (error) {
+            callbackStatus.textContent =
+                "Unable to schedule this appointment. " +
+                "Please try another time.";
+        } finally {
+            scheduleButton.disabled = false;
+        }
+    });
+})();
+</script>
+
+</body>
+</html>
