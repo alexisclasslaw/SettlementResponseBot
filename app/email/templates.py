@@ -7,13 +7,30 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from app.config import get_settings
 from app.responses.tokens import create_response_token
 
-
 BASE_DIR = Path(__file__).resolve().parents[2]
 
 TEMPLATE_DIR = BASE_DIR / "templates"
 
+SECRET_TEMPLATE_DIR = Path("/etc/secrets")
+
+template_directories = []
+
+if (
+    SECRET_TEMPLATE_DIR
+    / "settlement_email.html"
+).is_file():
+    template_directories.append(
+        str(SECRET_TEMPLATE_DIR)
+    )
+
+template_directories.append(
+    str(TEMPLATE_DIR)
+)
+
 environment = Environment(
-    loader=FileSystemLoader(TEMPLATE_DIR),
+    loader=FileSystemLoader(
+        template_directories
+    ),
     autoescape=select_autoescape(["html", "xml"]),
 )
 

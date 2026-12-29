@@ -73,7 +73,11 @@ page_templates = Jinja2Templates(directory="templates")
 
 def find_client(email: str):
 
-    result = load_clients_csv("data/clients.csv")
+    settings = get_settings()
+
+    result = load_clients_csv(
+        settings.clients_csv_path
+    )
 
     if result.errors:
         raise RuntimeError(
@@ -123,6 +127,22 @@ def get_response_data(token: str, decision: str):
     client = find_client(data["email"])
 
     return data, client
+@router.get("/callback/availability")
+def callback_availability(token: str):
+
+    data, client = get_response_data(
+        token,
+        "accept",
+    )
+
+    slots = get_available_slots()
+
+    return JSONResponse({
+        "success": True,
+        "duration_minutes": 30,
+        "timezone": "America/New_York",
+        "slots": slots,
+    })
 @router.get("/{decision}", response_class=HTMLResponse)
 def response_page(
     request: Request,
@@ -226,21 +246,4 @@ def submit_response(
         "success": True,
         "decision": normalized_decision,
         "result": result,
-    })
-@router.get("/callback/availability")
-def callback_availability(token: str):
-
-    # Verify the client's signed link.
-    data, client = get_response_data(
-        token,
-        "accept",
-    )
-
-    slots = get_available_slots()
-
-    return JSONResponse({
-        "success": True,
-        "duration_minutes": 30,
-        "timezone": "America/New_York",
-        "slots": slots,
     })

@@ -3,9 +3,11 @@ from pathlib import Path
 from app.email.csv_loader import load_clients_csv
 from app.email.templates import render_settlement_email
 
-
+from app.config import get_settings
 def main():
-    result = load_clients_csv("data/clients.csv")
+    result = load_clients_csv(
+        get_settings().clients_csv_path
+    )
 
     if result.errors:
         raise RuntimeError(

@@ -1,6 +1,6 @@
 import sqlite3
 import uuid
-
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -10,7 +10,12 @@ from app.config import get_settings
 def connect():
     settings = get_settings()
 
-    path = Path(settings.response_database_path)
+    path = Path(
+        os.getenv(
+            "SETTLEMENT_DB_PATH",
+            settings.response_database_path,
+        )
+    )
 
     path.parent.mkdir(
         parents=True,

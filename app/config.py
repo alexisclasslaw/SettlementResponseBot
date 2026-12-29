@@ -1,5 +1,6 @@
 from functools import lru_cache
-
+import os
+from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -69,7 +70,7 @@ class Settings(BaseSettings):
 
     # Safety switch
     enable_calendar_booking: bool = False
-
+    clients_csv_path: str = "data/clients.csv"
 
 @lru_cache
 def get_settings() -> Settings:
