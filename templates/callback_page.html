@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Schedule Telephone Callback</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+            margin: 0;
+            padding: 24px;
+        }
+
+        .card {
+            max-width: 520px;
+            margin: 60px auto;
+            background: white;
+            padding: 32px;
+            border-radius: 8px;
+            box-shadow: 0 3px 12px rgba(0,0,0,.08);
+        }
+
+        h2 {
+            text-align: center;
+            color: #222;
+        }
+
+        label {
+            display: block;
+            margin-top: 18px;
+            font-weight: bold;
+        }
+
+        select,
+        input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 12px;
+            margin-top: 8px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-size: 15px;
+        }
+
+        button {
+            width: 100%;
+            margin-top: 22px;
+            padding: 15px;
+            background: #174a7e;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            background: #74818c;
+            cursor: default;
+        }
+
+        #callback-status {
+            margin-top: 20px;
+            text-align: center;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="card">
+        <h2>Schedule Telephone Callback</h2>
+
+        <p>
+            Please select an available date and time
+            for a 30-minute telephone callback.
+        </p>
+
+        <label for="callback-slot">
+            Available appointment:
+        </label>
+
+        <select id="callback-slot">
+            <option value="">
+                Loading available appointments...
+            </option>
+        </select>
+
+        <label for="callback-phone">
+            Phone number:
+        </label>
+
+        <input
+            id="callback-phone"
+            type="tel"
+            autocomplete="tel"
+            maxlength="30"
+            placeholder="Phone number"
+        >
+
+        <button type="button" id="schedule-callback">
+            Schedule Telephone Callback
+        </button>
+
+        <p
+            id="callback-status"
+            role="status"
+            aria-live="polite"
+        ></p>
+    </div>
+
+    <script>
+    (() => {
+        const token = {{ token | tojson }};
+
+        const callbackSlot =
+            document.getElementById("callback-slot");
+
+        const callbackPhone =
+            document.getElementById("callback-phone");
+
+        const scheduleButton =
+            document.getElementById("schedule-callback");
+
+        const callbackStatus =
+            document.getElementById("callback-status");
+
+        function formatSlot(value) {
+            return new Date(value).toLocaleString("en-US", {
+                timeZone: "America/New_York",
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+                hour: "numeric",
+                minute: "2-digit"
+            }) + " ET";
+        }
+
+        async function loadCallbackSlots() {
+            callbackSlot.replaceChildren();
+
+            callbackSlot.add(
+                new Option("Loading available appointments...", "")
+            );
+
+            try {
+                const response = await fetch(
+                    "/respond/callback/availability?token=" +
+                    encodeURIComponent(token)
+                );
+
+                if (!response.ok) {
+                    throw new Error("Availability request failed");
+                }
+
+                const data = await response.json();
+
+                callbackSlot.replaceChildren();
+
+                callbackSlot.add(
+                    new Option("Select a date and time", "")
+                );
+
+                for (const slot of data.slots) {
+                    callbackSlot.add(
+                        new Option(
+                            formatSlot(slot.start),
+                            slot.start
+                        )
+                    );
+                }
+
+                if (!data.slots.length) {
+                    callbackStatus.textContent =
+                        "No appointments are currently available.";
+                }
+
+            } catch (error) {
+                callbackStatus.textContent =
+                    "Unable to load appointments. Please try again.";
+            }
+        }
+
+        scheduleButton.addEventListener("click", async () => {
+            const start = callbackSlot.value;
+            const phone = callbackPhone.value.trim();
+
+            if (!start || !phone) {
+                callbackStatus.textContent =
+                    "Please select a time and enter your phone number.";
+                return;
+            }
+
+            scheduleButton.disabled = true;
+            callbackStatus.textContent =
+                "Checking availability...";
+
+            try {
+                const response = await fetch(
+                    "/respond/callback/book",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            token,
+                            start,
+                            phone
+                        })
+                    }
+                );
+
+                if (!response.ok) {
+                    let detail =
+                        "Unable to schedule this appointment.";
+
+                    try {
+                        const error = await response.json();
+                        if (typeof error.detail === "string") {
+                            detail = error.detail;
+                        }
+                    } catch (_) {}
+
+                    throw new Error(detail);
+                }
+
+                const result = await response.json();
+
+                callbackStatus.textContent =
+                    result.message ||
+                    "Your telephone callback has been scheduled.";
+
+                callbackSlot.disabled = true;
+                callbackPhone.disabled = true;
+                scheduleButton.hidden = true;
+
+            } catch (error) {
+                callbackStatus.textContent =
+                    error.message ||
+                    "Unable to schedule. Please try again.";
+
+                scheduleButton.disabled = false;
+            }
+        });
+
+        loadCallbackSlots();
+    })();
+    </script>
+</body>
+</html>

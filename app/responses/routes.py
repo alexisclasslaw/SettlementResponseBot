@@ -209,6 +209,19 @@ def unified_response_page(
         return HTMLResponse(html)
 
     # Callback opens the existing interactive settlement page.
+        # Display the standalone telephone callback scheduler.
+
+    # Preserve the original unified response page
+    # for links without an intent parameter.
+    if intent == "callback":
+        return page_templates.TemplateResponse(
+            request=request,
+            name="callback_page.html",
+            context={
+                "token": token,
+            },
+        )
+
     return response_page(
         request=request,
         decision="accept",
