@@ -1,5 +1,6 @@
 from html import escape
 from fastapi import Request
+from html import escape
 from fastapi.responses import JSONResponse
 from app.scheduling.availability import get_available_slots
 from app.responses.database import connect
@@ -70,13 +71,150 @@ def unified_response_page(
             detail="Invalid response action.",
         )
 
+    # Validate the signed token and client.
+    get_response_data(token, "accept")
+
+    if intent in {"accept", "reject"}:
+        label = (
+            "Acceptance"
+            if intent == "accept"
+            else "Rejection"
+        )
+
+        safe_token = escape(token, quote=True)
+
+        html = """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>Settlement __LABEL__</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+            margin: 0;
+            padding: 24px;
+        }
+
+        .card {
+            max-width: 520px;
+            margin: 70px auto;
+            background: white;
+            padding: 32px;
+            border-radius: 8px;
+            box-shadow: 0 3px 12px rgba(0,0,0,.08);
+            text-align: center;
+        }
+
+        button {
+            background: #174a7e;
+            color: white;
+            border: none;
+            padding: 15px 25px;
+            border-radius: 5px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            background: #74818c;
+            cursor: default;
+        }
+
+        #status {
+            margin-top: 20px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="card">
+        <h2>Settlement __LABEL__</h2>
+
+        <p>
+            Please confirm your settlement
+            __LABEL_LOWER__.
+        </p>
+
+        <form id="decision-form">
+            <input
+                type="hidden"
+                name="token"
+                value="__TOKEN__"
+            >
+
+            <button type="submit" id="confirm-button">
+                Confirm __LABEL__
+            </button>
+        </form>
+
+        <p id="status" role="status"></p>
+    </div>
+
+    <script>
+        const form = document.getElementById("decision-form");
+        const button = document.getElementById("confirm-button");
+        const status = document.getElementById("status");
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            button.disabled = true;
+            status.textContent = "Recording your selection...";
+
+            try {
+                const response = await fetch(
+                    "/respond/__INTENT__",
+                    {
+                        method: "POST",
+                        body: new FormData(form)
+                    }
+                );
+
+                if (!response.ok) {
+                    throw new Error("Unable to record selection");
+                }
+
+                status.textContent =
+                    "Your selection has been recorded.";
+
+                button.style.display = "none";
+
+            } catch (error) {
+                status.textContent =
+                    "Unable to record your selection. Please try again.";
+
+                button.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>
+        """
+
+        html = (
+            html.replace("__LABEL__", label)
+            .replace("__LABEL_LOWER__", label.lower())
+            .replace("__TOKEN__", safe_token)
+            .replace("__INTENT__", intent)
+        )
+
+        return HTMLResponse(html)
+
+    # Callback opens the existing interactive settlement page.
     return response_page(
         request=request,
         decision="accept",
         token=token,
         intent=intent,
     )
-
 page_templates = Jinja2Templates(directory="templates")
 
 def find_client(email: str):
