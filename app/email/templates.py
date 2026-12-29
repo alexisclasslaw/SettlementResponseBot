@@ -56,34 +56,126 @@ def build_buttons(email: str) -> str:
             f"{base_url}/respond?token={token_query}&intent=reject",
         ),
         (
-            "I would like to speak to an M&amp;R attorney before deciding.",
+            "I would like to speak to an M&R attorney before deciding.",
             f"{base_url}/respond?token={token_query}&intent=callback",
         ),
     ]
 
-    html = '<div style="margin:20px 0;">'
+    rows = []
 
-    for label, url in buttons:
-        html += f"""
-        <a href="{escape(url, quote=True)}"
-           style="
-               display:block;
-               background-color:#174a7e;
-               color:#ffffff;
-               padding:16px 20px;
-               margin-bottom:12px;
-               text-align:center;
-               text-decoration:none;
-               font-weight:bold;
-               border-radius:5px;
-           ">
-            {label}
-        </a>
-        """
+    for index, (label, url) in enumerate(buttons):
 
-    html += "</div>"
+        safe_url = escape(url, quote=True)
+        safe_label = escape(label)
 
-    return html
+        # The longer callback label needs additional height.
+        button_height = 72 if index == 2 else 52
+
+        rows.append(f"""
+        <tr>
+            <td align="center"
+                style="padding:0 0 12px 0;">
+
+                <table
+                    role="presentation"
+                    border="0"
+                    cellpadding="0"
+                    cellspacing="0"
+                    width="100%"
+                    style="border-collapse:separate;">
+
+                    <tr>
+                        <td
+                            align="center"
+                            valign="middle"
+                            bgcolor="#174a7e"
+                            style="
+                                background-color:#174a7e;
+                                text-align:center;
+                                border-radius:5px;
+                            ">
+
+                            <!--[if mso]>
+                            <v:roundrect
+                                xmlns:v="urn:schemas-microsoft-com:vml"
+                                xmlns:w="urn:schemas-microsoft-com:office:word"
+                                href="{safe_url}"
+                                style="
+                                    height:{button_height}px;
+                                    v-text-anchor:middle;
+                                    width:500px;
+                                "
+                                arcsize="8%"
+                                stroke="f"
+                                fillcolor="#174a7e">
+
+                                <w:anchorlock/>
+
+                                <v:textbox inset="12px,4px,12px,4px">
+                                    <center
+                                        style="
+                                            color:#ffffff;
+                                            font-family:Arial,Helvetica,sans-serif;
+                                            font-size:16px;
+                                            font-weight:bold;
+                                        ">
+                                        {safe_label}
+                                    </center>
+                                </v:textbox>
+
+                            </v:roundrect>
+                            <![endif]-->
+
+                            <!--[if !mso]><!-->
+                            <a
+                                href="{safe_url}"
+                                target="_blank"
+                                style="
+                                    display:block;
+                                    background-color:#174a7e;
+                                    color:#ffffff;
+                                    font-family:Arial,Helvetica,sans-serif;
+                                    font-size:16px;
+                                    font-weight:bold;
+                                    line-height:24px;
+                                    text-align:center;
+                                    text-decoration:none;
+                                    padding:16px 12px;
+                                    border-radius:5px;
+                                    -webkit-text-size-adjust:none;
+                                ">
+                                <span style="color:#ffffff;">
+                                    {safe_label}
+                                </span>
+                            </a>
+                            <!--<![endif]-->
+
+                        </td>
+                    </tr>
+
+                </table>
+
+            </td>
+        </tr>
+        """)
+
+    return f"""
+    <table
+        role="presentation"
+        border="0"
+        cellpadding="0"
+        cellspacing="0"
+        width="100%"
+        style="
+            width:100%;
+            border-collapse:separate;
+            margin:20px 0;
+        ">
+
+        {''.join(rows)}
+
+    </table>
+    """
 def render_settlement_email(
     name: str,
     email: str,

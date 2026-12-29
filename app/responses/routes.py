@@ -275,13 +275,21 @@ def get_response_data(token: str, decision: str):
             detail="Invalid or expired response link.",
         )
 
-    settings = get_settings()
+        # The token has already been verified cryptographically.
+    # Preserve its original campaign ID instead of comparing
+    # it with the currently active sending campaign.
 
-    if data["campaign_id"] != settings.campaign_id:
+    campaign_id = data.get("campaign_id")
+
+    if (
+        not isinstance(campaign_id, str)
+        or not campaign_id.strip()
+    ):
         raise HTTPException(
             status_code=400,
-            detail="This link belongs to another campaign.",
+            detail="Invalid campaign information.",
         )
+
 
     client = find_client(data["email"])
 
