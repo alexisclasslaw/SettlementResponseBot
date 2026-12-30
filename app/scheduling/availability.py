@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, time
+from datetime import datetime, timedelta, time, date
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -9,6 +9,12 @@ from app.microsoft.auth import get_access_token
 
 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 
+
+# FINAL SETTLEMENT CALLBACK WINDOW
+ALLOWED_CALLBACK_DATES = {
+    date(2027, 1, day)
+    for day in list(range(4, 9)) + list(range(11, 16))
+}
 
 def get_calendar_events(start, end):
     """
@@ -182,13 +188,23 @@ def get_available_slots():
 
     now = datetime.now(tz)
 
+        # FINAL CALLBACK RULE:
+    # Appointments must start at least 60 minutes
+    # after the current time.
+    earliest_allowed = now + timedelta(minutes=60)
+
     duration = timedelta(
         minutes=settings.callback_duration_minutes
     )
 
-    end_window = now + timedelta(
-        days=settings.callback_days_ahead
+    end_window = datetime.combine(
+        max(ALLOWED_CALLBACK_DATES) + timedelta(days=1),
+        time.min,
+        tzinfo=tz,
     )
+
+    if now >= end_window:
+        return []
 
     events = get_calendar_events(
         now,
@@ -197,14 +213,10 @@ def get_available_slots():
 
     slots = []
 
-    for day_offset in range(
-        settings.callback_days_ahead + 1
-    ):
-
-        day = (
-            now + timedelta(days=day_offset)
-        ).date()
-
+    for day in sorted(ALLOWED_CALLBACK_DATES):
+        # Only offer dates approved for settlement callbacks.
+        if day not in ALLOWED_CALLBACK_DATES:
+            continue
         # Monday through Friday only.
         if day.weekday() >= 5:
             continue
@@ -233,7 +245,7 @@ def get_available_slots():
             slot_end = current + duration
 
             if (
-                current > now
+                current >= earliest_allowed
                 and is_slot_available(
                     current,
                     slot_end,

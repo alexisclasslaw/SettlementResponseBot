@@ -14,7 +14,7 @@ from app.email.csv_loader import load_clients_csv
 from app.responses.tokens import verify_response_token
 from app.responses.database import record_response
 from app.responses.sharepoint_list import sync_decision_to_list
-
+from app.scheduling.calendar import notify_attorney_of_booking
 from pydantic import BaseModel
 from fastapi import HTTPException
 
@@ -29,7 +29,6 @@ class CallbackRequest(BaseModel):
     token: str
     start: str
     phone: str
-
 
 @router.post("/callback/book")
 def schedule_callback(request: CallbackRequest):
@@ -52,6 +51,26 @@ def schedule_callback(request: CallbackRequest):
         raise HTTPException(
             status_code=409,
             detail=str(exc),
+        )
+
+    # The calendar appointment has been created.
+    # Now notify the attorney.
+    try:
+        notify_attorney_of_booking(
+            client_name=client.name,
+            client_email=str(client.email),
+            phone=request.phone,
+            start_iso=booking["start"],
+            event_id=booking["event_id"],
+        )
+
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception(
+            "Callback booked, but attorney notification failed. "
+            "Booking ID: %s",
+            booking["booking_id"],
         )
 
     return JSONResponse({

@@ -64,7 +64,17 @@ def book_callback(
         )
 
     requested_start = requested_start.astimezone(tz)
+        # Require at least 60 minutes of advance notice.
+    now = datetime.now(tz)
 
+    earliest_allowed = now + timedelta(minutes=60)
+
+    if requested_start < earliest_allowed:
+        raise ValueError(
+            "Appointments must be scheduled "
+            "at least one hour in advance. "
+            "Please select a later time."
+        )
     requested_end = requested_start + timedelta(
         minutes=settings.callback_duration_minutes
     )
@@ -142,6 +152,8 @@ def book_callback(
         },
         "showAs": "busy",
         "isOnlineMeeting": False,
+        "isReminderOn": True,
+        "reminderMinutesBeforeStart": 30,
 
         # Reuse the booking ID for retry protection.
         "transactionId": booking_id,
@@ -173,3 +185,119 @@ def book_callback(
         "start": requested_start.isoformat(),
         "end": requested_end.isoformat(),
     }
+def notify_attorney_of_booking(
+    client_name: str,
+    client_email: str,
+    phone: str,
+    start_iso: str,
+    event_id: str,
+):
+    """
+    Notify the attorney after a callback
+    has successfully been booked.
+    """
+
+    from html import escape
+
+    settings = get_settings()
+
+    token = get_access_token()
+
+    appointment = datetime.fromisoformat(
+        start_iso
+    ).astimezone(
+        ZoneInfo(settings.callback_timezone)
+    )
+
+    formatted_time = appointment.strftime(
+        "%A, %B %d, %Y at %I:%M %p"
+    )
+
+    body = f"""
+    <html>
+    <body style="font-family:Arial,sans-serif;">
+
+        <h2>New Settlement Telephone Callback</h2>
+
+        <p>A client has scheduled a telephone callback.</p>
+
+        <p>
+            <strong>Client:</strong>
+            {escape(client_name)}
+        </p>
+
+        <p>
+            <strong>Email:</strong>
+            {escape(client_email)}
+        </p>
+
+        <p>
+            <strong>Telephone:</strong>
+            {escape(phone)}
+        </p>
+
+        <p>
+            <strong>Appointment:</strong>
+            {escape(formatted_time)} Eastern
+        </p>
+
+        <p>
+            The appointment has been added
+            to your Microsoft 365 calendar.
+        </p>
+
+    </body>
+    </html>
+    """
+
+    url = (
+        "https://graph.microsoft.com/v1.0/users/"
+        f"{settings.microsoft_sender_email}/sendMail"
+    )
+
+    payload = {
+        "message": {
+            "subject": "New Settlement Telephone Callback",
+            "body": {
+                "contentType": "HTML",
+                "content": body,
+            },
+            "toRecipients": [
+                {
+                    "emailAddress": {
+                        "address": settings.attorney_calendar_email
+                    }
+                }
+            ],
+        },
+        "saveToSentItems": True,
+    }
+        # Copy the designated staff member on callback notifications.
+    cc_email = settings.callback_notification_cc_email.strip()
+
+    if cc_email:
+        payload["message"]["ccRecipients"] = [
+            {
+                "emailAddress": {
+                    "address": cc_email,
+                }
+            }
+        ]
+
+    with httpx.Client(timeout=30) as client:
+        response = client.post(
+            url,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+        )
+
+    if response.status_code != 202:
+        raise RuntimeError(
+            "Attorney notification failed: "
+            f"HTTP {response.status_code}"
+        )
+
+    return True

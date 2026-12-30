@@ -25,7 +25,7 @@ class Settings(BaseSettings):
 
     public_base_url: str = "http://127.0.0.1:8000"
 
-    settlement_email_subject: str = "Settlement Communication Version B"
+    settlement_email_subject: str = "Tesla Full Self Driving Settlement Communication - Response Requested"
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -67,10 +67,12 @@ class Settings(BaseSettings):
     callback_end_hour: int = 17
 
     callback_days_ahead: int = 30
-
+    callback_notification_cc_email: str = ""
     # Safety switch
     enable_calendar_booking: bool = False
     clients_csv_path: str = "data/clients.csv"
+    # Copy the designated paralegal on settlement emails.
+    settlement_cc_email: str = ""
 
 @lru_cache
 def get_settings() -> Settings:

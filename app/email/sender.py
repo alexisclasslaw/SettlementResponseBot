@@ -59,6 +59,22 @@ def send_email(
         "saveToSentItems": True,
     }
 
+        # Copy the designated paralegal on settlement emails.
+    cc_email = settings.settlement_cc_email.strip()
+
+    if not cc_email:
+        raise RuntimeError(
+            "SETTLEMENT_CC_EMAIL must be configured."
+        )
+
+    payload["message"]["ccRecipients"] = [
+        {
+            "emailAddress": {
+                "address": cc_email,
+            }
+        }
+    ]
+
     with httpx.Client(timeout=30.0) as client:
         response = client.post(
             url,
