@@ -8,8 +8,8 @@ from app.microsoft.auth import get_access_token
 from app.responses.database import connect
 
 
-TARGET_DATE = "2026-12-30"
-TARGET_TIME = "2:30"
+TARGET_DATE = "2026-01-04"
+TARGET_TIME = "4:00"
 
 
 def main():
