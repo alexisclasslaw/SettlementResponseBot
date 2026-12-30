@@ -35,6 +35,18 @@ environment = Environment(
 )
 
 def build_buttons(email: str) -> str:
+    """
+    VERSION B - Settlement email buttons.
+
+    Changes from Version A:
+    1. Narrower Outlook VML buttons.
+    2. Improved callback label wrapping.
+    3. Plain HTML fallback links.
+
+    To restore Version A, use:
+        git switch main
+    """
+
     settings = get_settings()
 
     token = create_response_token(
@@ -49,32 +61,44 @@ def build_buttons(email: str) -> str:
     buttons = [
         (
             "I Accept the Settlement",
+            "Accept Settlement",
             f"{base_url}/respond?token={token_query}&intent=accept",
         ),
         (
             "I Reject the Settlement",
+            "Reject Settlement",
             f"{base_url}/respond?token={token_query}&intent=reject",
         ),
         (
             "I would like to speak to an M&R attorney before deciding.",
+            "Schedule Attorney Callback",
             f"{base_url}/respond?token={token_query}&intent=callback",
         ),
     ]
 
-    rows = []
+    button_rows = []
+    fallback_rows = []
 
-    for index, (label, url) in enumerate(buttons):
+    for index, (label, short_label, url) in enumerate(buttons):
 
         safe_url = escape(url, quote=True)
         safe_label = escape(label)
+        safe_short_label = escape(short_label)
 
-        # The longer callback label needs additional height.
-        button_height = 72 if index == 2 else 52
+        # VERSION B:
+        # Narrower than Version A's 500px VML buttons.
+        vml_width = 420
 
-        rows.append(f"""
+        # Extra height for the longer callback label.
+        vml_height = 88 if index == 2 else 54
+
+        button_rows.append(f"""
         <tr>
-            <td align="center"
-                style="padding:0 0 12px 0;">
+            <td
+                align="center"
+                style="
+                    padding:0 0 14px 0;
+                ">
 
                 <table
                     role="presentation"
@@ -82,7 +106,10 @@ def build_buttons(email: str) -> str:
                     cellpadding="0"
                     cellspacing="0"
                     width="100%"
-                    style="border-collapse:separate;">
+                    style="
+                        width:100%;
+                        border-collapse:separate;
+                    ">
 
                     <tr>
                         <td
@@ -91,8 +118,8 @@ def build_buttons(email: str) -> str:
                             bgcolor="#174a7e"
                             style="
                                 background-color:#174a7e;
-                                text-align:center;
                                 border-radius:5px;
+                                text-align:center;
                             ">
 
                             <!--[if mso]>
@@ -101,9 +128,9 @@ def build_buttons(email: str) -> str:
                                 xmlns:w="urn:schemas-microsoft-com:office:word"
                                 href="{safe_url}"
                                 style="
-                                    height:{button_height}px;
+                                    height:{vml_height}px;
                                     v-text-anchor:middle;
-                                    width:500px;
+                                    width:{vml_width}px;
                                 "
                                 arcsize="8%"
                                 stroke="f"
@@ -111,16 +138,20 @@ def build_buttons(email: str) -> str:
 
                                 <w:anchorlock/>
 
-                                <v:textbox inset="12px,4px,12px,4px">
+                                <v:textbox
+                                    inset="18px,6px,18px,6px">
+
                                     <center
                                         style="
                                             color:#ffffff;
                                             font-family:Arial,Helvetica,sans-serif;
                                             font-size:16px;
                                             font-weight:bold;
+                                            line-height:22px;
                                         ">
                                         {safe_label}
                                     </center>
+
                                 </v:textbox>
 
                             </v:roundrect>
@@ -140,13 +171,16 @@ def build_buttons(email: str) -> str:
                                     line-height:24px;
                                     text-align:center;
                                     text-decoration:none;
-                                    padding:16px 12px;
+                                    padding:16px 18px;
                                     border-radius:5px;
                                     -webkit-text-size-adjust:none;
+                                    overflow-wrap:break-word;
                                 ">
+
                                 <span style="color:#ffffff;">
                                     {safe_label}
                                 </span>
+
                             </a>
                             <!--<![endif]-->
 
@@ -159,7 +193,33 @@ def build_buttons(email: str) -> str:
         </tr>
         """)
 
+        fallback_rows.append(f"""
+        <tr>
+            <td
+                style="
+                    padding:5px 0;
+                    font-family:Arial,Helvetica,sans-serif;
+                    font-size:14px;
+                    line-height:20px;
+                ">
+
+                <a
+                    href="{safe_url}"
+                    target="_blank"
+                    style="
+                        color:#174a7e;
+                        text-decoration:underline;
+                    ">
+                    {safe_short_label}
+                </a>
+
+            </td>
+        </tr>
+        """)
+
     return f"""
+    <!-- VERSION B: Outlook-compatible settlement buttons -->
+
     <table
         role="presentation"
         border="0"
@@ -172,7 +232,39 @@ def build_buttons(email: str) -> str:
             margin:20px 0;
         ">
 
-        {''.join(rows)}
+        {''.join(button_rows)}
+
+    </table>
+
+    <!-- VERSION B: Fallback links -->
+
+    <table
+        role="presentation"
+        border="0"
+        cellpadding="0"
+        cellspacing="0"
+        width="100%"
+        style="
+            width:100%;
+            margin-top:12px;
+        ">
+
+        <tr>
+            <td
+                style="
+                    padding:10px 0;
+                    font-family:Arial,Helvetica,sans-serif;
+                    font-size:13px;
+                    color:#555555;
+                ">
+
+                If the buttons above do not display correctly,
+                please use the links below:
+
+            </td>
+        </tr>
+
+        {''.join(fallback_rows)}
 
     </table>
     """
