@@ -9,7 +9,7 @@ from app.responses.database import connect
 
 
 TARGET_DATE = "2026-12-30"
-TARGET_TIME = "10:30"
+TARGET_TIME = "2:30"
 
 
 def main():
