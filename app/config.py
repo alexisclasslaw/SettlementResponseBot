@@ -25,7 +25,7 @@ class Settings(BaseSettings):
 
     public_base_url: str = "http://127.0.0.1:8000"
 
-    settlement_email_subject: str = "Settlement Communication"
+    settlement_email_subject: str = "Settlement Communication Version A"
 
     model_config = SettingsConfigDict(
         env_file=".env",
